@@ -154,3 +154,99 @@ class TestCollectLines:
         ]
         result = ExcelSheetParser._collect_lines(rows, lambda r: ",".join(r))
         assert len(result) == 5
+
+
+class TestParseExcelIntegration:
+    def test_parse_simple_excel(self, tmp_path):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "TestSheet"
+        ws.append(["Name", "Age"])
+        ws.append(["Alice", 30])
+        ws.append(["Bob", 25])
+        file_path = tmp_path / "test.xlsx"
+        wb.save(file_path)
+
+        from unittest.mock import patch
+
+        def mock_download(self, url):
+            return file_path.read_bytes()
+
+        with patch.object(ExcelSheetParser, "_download_file", mock_download):
+            comp = ExcelSheetParser()
+            comp.file_url = "http://fake-url/test.xlsx"
+            comp.sheet_name = ""
+            comp.max_rows = 20
+            result = comp.parse_excel()
+
+        assert "sheets" in result.data
+        assert "parts" in result.data
+        assert "text" in result.data
+        assert "TestSheet" in result.data["sheets"]
+        assert "Alice" in result.data["text"]
+        assert "Bob" in result.data["text"]
+
+    def test_parse_specific_sheet(self, tmp_path):
+        wb = openpyxl.Workbook()
+        ws1 = wb.active
+        ws1.title = "First"
+        ws1.append(["A", "B"])
+        ws2 = wb.create_sheet("Second")
+        ws2.append(["C", "D"])
+        file_path = tmp_path / "multi.xlsx"
+        wb.save(file_path)
+
+        from unittest.mock import patch
+
+        def mock_download(self, url):
+            return file_path.read_bytes()
+
+        with patch.object(ExcelSheetParser, "_download_file", mock_download):
+            comp = ExcelSheetParser()
+            comp.file_url = "http://fake-url/multi.xlsx"
+            comp.sheet_name = "Second"
+            comp.max_rows = 20
+            result = comp.parse_excel()
+
+        assert "Second" in result.data["sheets"]
+        assert "First" not in result.data["sheets"]
+
+    def test_invalid_sheet_returns_error(self, tmp_path):
+        wb = openpyxl.Workbook()
+        file_path = tmp_path / "empty.xlsx"
+        wb.save(file_path)
+
+        from unittest.mock import patch
+
+        def mock_download(self, url):
+            return file_path.read_bytes()
+
+        with patch.object(ExcelSheetParser, "_download_file", mock_download):
+            comp = ExcelSheetParser()
+            comp.file_url = "http://fake-url/empty.xlsx"
+            comp.sheet_name = "NotExists"
+            comp.max_rows = 20
+            result = comp.parse_excel()
+
+        assert "error" in result.data
+        assert "not found" in result.data["error"]
+
+    def test_empty_sheet(self, tmp_path):
+        wb = openpyxl.Workbook()
+        file_path = tmp_path / "blank.xlsx"
+        wb.save(file_path)
+
+        from unittest.mock import patch
+
+        def mock_download(self, url):
+            return file_path.read_bytes()
+
+        with patch.object(ExcelSheetParser, "_download_file", mock_download):
+            comp = ExcelSheetParser()
+            comp.file_url = "http://fake-url/blank.xlsx"
+            comp.sheet_name = ""
+            comp.max_rows = 20
+            result = comp.parse_excel()
+
+        assert "message" in result.data
+        assert "empty" in result.data["message"].lower()
