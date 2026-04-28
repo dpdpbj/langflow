@@ -55,9 +55,10 @@ class ExcelSheetParser(CustomComponent):
         except (OSError, openpyxl.utils.exceptions.InvalidFileException) as e:
             return Data(data={"error": f"Failed to parse Excel: {e}"})
 
-        target_sheets = self._resolve_sheets(self.sheet_name, wb.sheetnames)
-        if isinstance(target_sheets, str):
-            return Data(data={"error": target_sheets})
+        try:
+            target_sheets = self._resolve_sheets(self.sheet_name, wb.sheetnames)
+        except ValueError as e:
+            return Data(data={"error": str(e)})
 
         sheets = {}
         parts = {}
@@ -96,21 +97,27 @@ class ExcelSheetParser(CustomComponent):
             return resp.content
 
     @staticmethod
-    def _resolve_sheets(sheet_name: str | None, available: list) -> list | str:
+    def _resolve_sheets(sheet_name: str | None, available: list) -> list:
         if not sheet_name or not sheet_name.strip():
             return available
         stripped = sheet_name.strip()
         if stripped.startswith("[") and stripped.endswith("]"):
             try:
                 parsed = json.loads(stripped)
-                names = [str(item) for item in parsed] if isinstance(parsed, list) else [sheet_name]
+                if isinstance(parsed, list):
+                    names = [str(item) for item in parsed]
+                elif parsed is None:
+                    return available
+                else:
+                    names = [sheet_name]
             except (json.JSONDecodeError, ValueError):
                 names = [sheet_name]
         else:
             names = [sheet_name]
         invalid = [s for s in names if s not in available]
         if invalid:
-            return f"Sheet {invalid} not found. Available: {available}"
+            msg = f"Sheet {invalid} not found. Available: {available}"
+            raise ValueError(msg)
         return names
 
     @staticmethod

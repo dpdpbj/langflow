@@ -413,7 +413,7 @@ external = ["RUF027"]
     "S104",    # Binding to all interfaces (test servers)
     "S108",    # Insecure temp file usage (safe in tests)
 ]
-"my_custom_components/*" = [
+"my_custom_components/**" = [
     "RUF001",  # CJK characters in user-facing strings
 ]
 "src/backend/tests/locust/*" = [
