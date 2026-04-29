@@ -416,6 +416,14 @@ external = ["RUF027"]
 "my_custom_components/**" = [
     "RUF001",  # CJK characters in user-facing strings
 ]
+"tests/test_excel_sheet_parser.py" = [
+    "INP001",  # Standalone test file, no package needed
+    "S101",    # Assert in tests
+    "SLF001",  # Private member access in tests
+    "PLR2004", # Magic values in tests
+    "PT012",   # Multi-statement pytest.raises in tests
+    "RUF059",  # Unused unpacked variable in tests
+]
 "src/backend/tests/locust/*" = [
     "D1",      # Missing docstrings (CLI tools don't need full docstrings)
     "T201",    # Print statements (needed for CLI output)

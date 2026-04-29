@@ -3,7 +3,7 @@ from io import BytesIO
 
 import httpx
 import openpyxl
-from lfx.custom import CustomComponent
+from lfx.custom.custom_component.component import Component
 from lfx.io import IntInput, MessageTextInput, Output
 from lfx.schema.data import Data
 
@@ -11,7 +11,7 @@ from lfx.schema.data import Data
 _NUMERIC_CATEGORY_COL_COUNT = 2
 
 
-class ExcelSheetParser(CustomComponent):
+class ExcelSheetParser(Component):
     display_name = "Excel Sheet Parser"
     description = "Parse Excel file from HTTP URL into TSV text"
     icon = "file-spreadsheet"

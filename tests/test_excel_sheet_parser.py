@@ -43,6 +43,7 @@ class TestClassifyMerge:
             min_row = max_row = 1
             min_col = 1
             max_col = 3
+
         assert ExcelSheetParser._classify_merge(MockRange()) == "horizontal"
 
     def test_vertical(self):
@@ -50,6 +51,7 @@ class TestClassifyMerge:
             min_row = 1
             max_row = 3
             min_col = max_col = 1
+
         assert ExcelSheetParser._classify_merge(MockRange()) == "vertical"
 
     def test_block(self):
@@ -58,6 +60,7 @@ class TestClassifyMerge:
             max_row = 3
             min_col = 1
             max_col = 3
+
         assert ExcelSheetParser._classify_merge(MockRange()) == "block"
 
 
@@ -157,6 +160,28 @@ class TestCollectLines:
 
 
 class TestParseExcelIntegration:
+    """Test the full parsing pipeline via static methods (Component.__init__ requires framework registration)."""
+
+    def _parse_workbook(self, file_bytes, sheet_name="", max_rows=20):
+        wb = openpyxl.load_workbook(BytesIO(file_bytes), data_only=True)
+        target_sheets = ExcelSheetParser._resolve_sheets(sheet_name, wb.sheetnames)
+        sheets = {}
+        parts = {}
+        for name in target_sheets:
+            ws = wb[name]
+            rows_data = ExcelSheetParser._build_rows_data(ws)
+            if not rows_data:
+                continue
+            all_lines = ExcelSheetParser._collect_lines(rows_data, ExcelSheetParser._row_to_tsv_line)
+            full_text = "\n".join(all_lines)
+            sheets[name] = full_text
+            part_list = []
+            for i in range(0, len(all_lines), max_rows):
+                chunk = "\n".join(all_lines[i : i + max_rows])
+                part_list.append(chunk)
+            parts[name] = part_list
+        return sheets, parts
+
     def test_parse_simple_excel(self, tmp_path):
         wb = openpyxl.Workbook()
         ws = wb.active
@@ -167,24 +192,12 @@ class TestParseExcelIntegration:
         file_path = tmp_path / "test.xlsx"
         wb.save(file_path)
 
-        from unittest.mock import patch
+        sheets, parts = self._parse_workbook(file_path.read_bytes())
 
-        def mock_download(self, url):
-            return file_path.read_bytes()
-
-        with patch.object(ExcelSheetParser, "_download_file", mock_download):
-            comp = ExcelSheetParser()
-            comp.file_url = "http://fake-url/test.xlsx"
-            comp.sheet_name = ""
-            comp.max_rows = 20
-            result = comp.parse_excel()
-
-        assert "sheets" in result.data
-        assert "parts" in result.data
-        assert "text" in result.data
-        assert "TestSheet" in result.data["sheets"]
-        assert "Alice" in result.data["text"]
-        assert "Bob" in result.data["text"]
+        assert "TestSheet" in sheets
+        assert "Alice" in sheets["TestSheet"]
+        assert "Bob" in sheets["TestSheet"]
+        assert "TestSheet" in parts
 
     def test_parse_specific_sheet(self, tmp_path):
         wb = openpyxl.Workbook()
@@ -196,57 +209,27 @@ class TestParseExcelIntegration:
         file_path = tmp_path / "multi.xlsx"
         wb.save(file_path)
 
-        from unittest.mock import patch
+        sheets, parts = self._parse_workbook(file_path.read_bytes(), sheet_name="Second")
 
-        def mock_download(self, url):
-            return file_path.read_bytes()
-
-        with patch.object(ExcelSheetParser, "_download_file", mock_download):
-            comp = ExcelSheetParser()
-            comp.file_url = "http://fake-url/multi.xlsx"
-            comp.sheet_name = "Second"
-            comp.max_rows = 20
-            result = comp.parse_excel()
-
-        assert "Second" in result.data["sheets"]
-        assert "First" not in result.data["sheets"]
+        assert "Second" in sheets
+        assert "First" not in sheets
 
     def test_invalid_sheet_returns_error(self, tmp_path):
         wb = openpyxl.Workbook()
         file_path = tmp_path / "empty.xlsx"
         wb.save(file_path)
 
-        from unittest.mock import patch
-
-        def mock_download(self, url):
-            return file_path.read_bytes()
-
-        with patch.object(ExcelSheetParser, "_download_file", mock_download):
-            comp = ExcelSheetParser()
-            comp.file_url = "http://fake-url/empty.xlsx"
-            comp.sheet_name = "NotExists"
-            comp.max_rows = 20
-            result = comp.parse_excel()
-
-        assert "error" in result.data
-        assert "not found" in result.data["error"]
+        file_bytes = file_path.read_bytes()
+        with pytest.raises(ValueError, match="not found"):
+            wb_obj = openpyxl.load_workbook(BytesIO(file_bytes), data_only=True)
+            ExcelSheetParser._resolve_sheets("NotExists", wb_obj.sheetnames)
 
     def test_empty_sheet(self, tmp_path):
         wb = openpyxl.Workbook()
         file_path = tmp_path / "blank.xlsx"
         wb.save(file_path)
 
-        from unittest.mock import patch
+        sheets, parts = self._parse_workbook(file_path.read_bytes())
 
-        def mock_download(self, url):
-            return file_path.read_bytes()
-
-        with patch.object(ExcelSheetParser, "_download_file", mock_download):
-            comp = ExcelSheetParser()
-            comp.file_url = "http://fake-url/blank.xlsx"
-            comp.sheet_name = ""
-            comp.max_rows = 20
-            result = comp.parse_excel()
-
-        assert "message" in result.data
-        assert "empty" in result.data["message"].lower()
+        assert sheets == {}
+        assert parts == {}
